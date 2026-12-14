@@ -1,0 +1,48 @@
+{% extends "base.html" %}
+{% block title %}Scanning… – Impersonation Detector{% endblock %}
+{% block content %}
+<div class="progress panel">
+  <h1>Scanning for {{ job.name }}</h1>
+  <p class="sub">Keep this page open. Results appear automatically.</p>
+
+  <ol class="steps" id="steps" aria-live="polite">
+    <li data-step="face"><span class="dot" aria-hidden="true"></span><span>Reading the face in your photo</span></li>
+    <li data-step="name"><span class="dot" aria-hidden="true"></span><span>Searching for profiles with your name</span></li>
+    <li data-step="image" {% if not job.use_lens %}class="skip"{% endif %}><span class="dot" aria-hidden="true"></span>
+      <span>Searching for your photo{% if not job.use_lens %} <small>Off for this scan</small>{% endif %}</span></li>
+    <li data-step="profiles"><span class="dot" aria-hidden="true"></span>
+      <span>Comparing profile pictures <small id="count"></small><div class="bar"><div id="bar"></div></div></span></li>
+  </ol>
+</div>
+<script>
+(() => {
+  const order = ["face", "name", "image", "profiles", "done"];
+  const url = "{{ url_for('scan_status', job_id=job.id) }}";
+  const check = '<svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l5 5 9-10"/></svg>';
+  function render(s) {
+    const cur = order.indexOf(s.step);
+    document.querySelectorAll("#steps li").forEach(li => {
+      const i = order.indexOf(li.dataset.step);
+      if (li.dataset.step === "image" && !s.use_lens) return;
+      li.classList.toggle("done", i < cur);
+      li.classList.toggle("active", i === cur);
+      li.querySelector(".dot").innerHTML = i < cur ? check : "";
+    });
+    if (s.total) {
+      document.getElementById("count").textContent = `${s.done} of ${s.total} checked`;
+      document.getElementById("bar").style.width = (100 * s.done / s.total) + "%";
+    }
+  }
+  async function poll() {
+    try {
+      const s = await (await fetch(url)).json();
+      render(s);
+      if (s.status !== "running") { location.reload(); return; }
+    } catch (e) { /* server busy - try again */ }
+    setTimeout(poll, 1200);
+  }
+  render({ step: "{{ job.step }}", use_lens: {{ 'true' if job.use_lens else 'false' }}, total: 0 });
+  poll();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,19 @@
+.env
+.venv/
+venv*/
+__pycache__/
+*.pyc
+.cookies/
+.cache/
+*.pkl
+chrome_profile/
+static/uploads/*
+static/scraped/*
+!static/uploads/.gitkeep
+!static/scraped/.gitkeep
+.pytest_cache/
+.ruff_cache/
+# downloaded by scripts/download_models.py and eval/download_lfw.py
+models/
+eval/data/
+.playwright-mcp/

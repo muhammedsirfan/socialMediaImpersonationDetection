@@ -1,0 +1,166 @@
+{% extends "base.html" %}
+{% block title %}Results for {{ job.name }} – Impersonation Detector{% endblock %}
+{% set report_links = {
+  "Instagram": "https://help.instagram.com/contact/636276399721841",
+  "Facebook": "https://www.facebook.com/help/contact/295309487309948",
+  "LinkedIn": "https://www.linkedin.com/help/linkedin/ask/TS-NFPI",
+  "X": "https://help.x.com/forms/impersonation",
+} %}
+{% block content %}
+{% set high = job.results | selectattr("level", "equalto", "high") | list %}
+{% set medium = job.results | selectattr("level", "equalto", "medium") | list %}
+{% set own = job.results | selectattr("level", "equalto", "own") | list %}
+{# Low-risk rows whose face could not be compared go in their own section. #}
+{% set unseen = job.results | selectattr("level", "equalto", "low") | selectattr("distance", "none") | selectattr("image_b64", "none") | list %}
+{% set shown = job.results | reject("in", unseen) | list %}
+
+<div class="res-head">
+  {% if job.upload_b64 %}<img src="data:image/jpeg;base64,{{ job.upload_b64 }}" alt="Your photo">{% endif %}
+  <div>
+    <h1>Results for {{ job.name }}</h1>
+    <p>{{ job.results | length }} profile{{ "s" if job.results | length != 1 }} found in {{ job.seconds }} seconds</p>
+  </div>
+  <a class="btn ghost" href="{{ url_for('home') }}#scan">New scan</a>
+</div>
+
+{% if job.error %}<div class="alert" role="alert">{{ job.error }}</div>{% endif %}
+{% for w in job.warnings %}<div class="alert warn">{{ w }}</div>{% endfor %}
+{% if job.photo_copies == 0 %}<p class="note">Photo search: no other web pages use your exact photo.</p>{% endif %}
+
+{% if not job.error %}
+  {% if high %}
+  <div class="verdict high" role="status">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M12 3l10 18H2z"/><path d="M12 10v4M12 17.5v.01"/></svg>
+    <div><b>{{ high | length }} account{{ "s" if high | length != 1 }} look{{ "" if high | length != 1 else "s" }} like possible impersonation</b>
+    Check {{ "them" if high | length != 1 else "it" }} first. If it isn't you, use the report link to tell the platform.</div>
+  </div>
+  {% elif medium %}
+  <div class="verdict medium" role="status">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 8v5M12 16v.01"/></svg>
+    <div><b>Nothing high-risk, {{ medium | length }} worth a look</b>These share some signals with your face or name.</div>
+  </div>
+  {% else %}
+  <div class="verdict low" role="status">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12l3 3 5-6"/></svg>
+    <div><b>No likely impersonators found</b>None of the profiles we could check use your face with a name like yours.</div>
+  </div>
+  {% endif %}
+{% endif %}
+
+{% if job.results %}
+<div class="filter-bar">
+  <div class="filters" role="group" aria-label="Show platform" data-group="platform">
+    <button class="chip" type="button" data-f="all" aria-pressed="true">All platforms<span class="n">{{ job.results | length }}</span></button>
+    {% for p in ["Instagram", "Facebook", "LinkedIn", "X"] %}{% set n = job.results | selectattr("platform", "equalto", p) | list | length %}
+    {% if n %}<button class="chip" type="button" data-f="{{ p }}" aria-pressed="false">{{ p }}<span class="n">{{ n }}</span></button>{% endif %}
+    {% endfor %}
+  </div>
+  {% if high or medium or own %}
+  <div class="filters" role="group" aria-label="Show risk level" data-group="level">
+    <button class="chip" type="button" data-f="all" aria-pressed="true">Any risk</button>
+    {% if high %}<button class="chip" type="button" data-f="high" aria-pressed="false">High risk<span class="n">{{ high | length }}</span></button>{% endif %}
+    {% if medium %}<button class="chip" type="button" data-f="medium" aria-pressed="false">Medium<span class="n">{{ medium | length }}</span></button>{% endif %}
+    {% if own %}<button class="chip" type="button" data-f="own" aria-pressed="false">Your accounts<span class="n">{{ own | length }}</span></button>{% endif %}
+  </div>
+  {% endif %}
+</div>
+<p class="filter-empty" id="filter-empty" hidden>Nothing matches these filters.</p>
+{% endif %}
+
+{% if shown %}
+
+<div class="list" id="list">
+  {% for r in shown %}
+  <article class="row {{ r.level }}" data-level="{{ r.level }}" data-platform="{{ r.platform }}">
+    {% if r.image_b64 %}
+      <img class="avatar" src="data:image/jpeg;base64,{{ r.image_b64 }}" alt="Profile picture of {{ r.handle }}">
+    {% else %}
+      <span class="avatar" aria-label="No picture"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="9" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>
+    {% endif %}
+    <div class="who">
+      <div class="top">
+        <a class="handle" href="{{ r.url }}" target="_blank" rel="noopener">{{ r.handle }}</a>
+        <span class="tag">{{ r.platform }}</span>
+        {% if r.level == "own" %}<span class="tag own">Your account</span>{% endif %}
+      </div>
+      <ul class="reasons">
+        {% for reason in r.reasons %}<li {% if loop.first and r.level in ("high", "medium") %}class="strong"{% endif %}>{{ reason }}</li>{% endfor %}
+        {% if r.note %}<li>{{ r.note }}</li>{% endif %}
+      </ul>
+      {% if r.level in ("high", "medium") %}
+      <div class="actions"><a href="{{ report_links[r.platform] }}" target="_blank" rel="noopener">Report impersonation to {{ r.platform }}</a></div>
+      {% endif %}
+    </div>
+    <div class="score-wrap">
+      {% if r.level == "own" %}
+        <div class="ring own" style="--p:100"><span aria-label="Your account">✓</span></div>
+        <small>Yours</small>
+      {% else %}
+        <div class="ring {{ r.level }}" style="--p:{{ r.score }}"><span>{{ r.score }}</span></div>
+        <small>{{ r.level | capitalize }} risk</small>
+      {% endif %}
+    </div>
+  </article>
+  {% endfor %}
+</div>
+{% elif not job.error and not unseen %}
+  <div class="empty">No social media profiles were found for this name. Try the full name as it appears on your accounts, or turn on <b>Also search by photo</b>.</div>
+{% endif %}
+
+{% if unseen %}
+<section class="more-links" id="unseen">
+  <h2>Same name, but no face to compare</h2>
+  <p>These profiles match your name, but we couldn't see a profile picture. Open them to check. If one is yours, add it under <b>Your real accounts</b> next time.</p>
+  <ul class="links unseen">
+    {% for r in unseen %}<li data-level="low" data-platform="{{ r.platform }}">
+      <a href="{{ r.url }}" target="_blank" rel="noopener">{{ r.handle }}</a> <span class="src">· {{ r.platform }}{% if r.display_name %} · “{{ r.display_name }}”{% endif %}</span>
+      <span class="why">{{ r.note or "No profile picture" }}. {{ r.reasons | join(". ") }}</span>
+    </li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if job.image_pages %}
+<section class="more-links">
+  <h2>Other pages using your photo</h2>
+  <p>Google Lens found an exact copy of your photo on these pages. Check that you put it there.</p>
+  <ul class="links">
+    {% for m in job.image_pages %}<li><a href="{{ m.link }}" target="_blank" rel="noopener">{{ m.title or m.link }}</a> <span class="src">· {{ m.source }}</span></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+{% if job.other_links %}
+<section class="more-links">
+  <h2>Other pages mentioning your name</h2>
+  <ul class="links">
+    {% for l in job.other_links %}<li><a href="{{ l }}" target="_blank" rel="noopener">{{ l }}</a></li>{% endfor %}
+  </ul>
+</section>
+{% endif %}
+
+<p class="fine">Face model: {{ job.model }} (match below {{ "%.2f"|format(job.threshold) }}, where 0 means identical). A high score is a lead to check, not proof: fan pages and your own old accounts can score high too.</p>
+
+<script>
+(() => {
+  const pick = { platform: "all", level: "all" };
+  const items = document.querySelectorAll("#list .row, #unseen li");
+  const unseen = document.getElementById("unseen"), empty = document.getElementById("filter-empty");
+  document.querySelectorAll(".filters[data-group]").forEach(group => {
+    const chips = group.querySelectorAll(".chip");
+    chips.forEach(c => c.addEventListener("click", () => {
+      chips.forEach(x => x.setAttribute("aria-pressed", x === c));
+      pick[group.dataset.group] = c.dataset.f;
+      let visible = 0;
+      items.forEach(el => {
+        const ok = (pick.platform === "all" || el.dataset.platform === pick.platform) &&
+                   (pick.level === "all" || el.dataset.level === pick.level);
+        el.hidden = !ok; visible += ok;
+      });
+      if (unseen) unseen.hidden = ![...unseen.querySelectorAll("li")].some(li => !li.hidden);
+      empty.hidden = visible > 0;
+    }));
+  });
+})();
+</script>
+{% endblock %}

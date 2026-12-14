@@ -1,0 +1,14 @@
+.env
+.venv
+.git
+.cache
+.cookies
+.pytest_cache
+.ruff_cache
+__pycache__
+eval/data
+models
+docs/*.pdf
+docs/*.pptx
+static/uploads/*
+static/scraped/*

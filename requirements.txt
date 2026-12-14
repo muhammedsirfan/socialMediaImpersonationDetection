@@ -1,0 +1,11 @@
+# App runtime (Python 3.12). Face matching uses ArcFace via onnxruntime - no dlib needed.
+flask>=3.0
+python-dotenv>=1.0
+requests>=2.31
+selenium>=4.20
+webdriver-manager>=4.0   # fallback chromedriver download when Selenium Manager is blocked
+numpy>=1.26
+pillow>=10.0
+onnxruntime>=1.18
+opencv-python-headless>=4.9
+rapidfuzz>=3.0

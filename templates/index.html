@@ -1,0 +1,133 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="home">
+  <section class="intro" id="how">
+    <h1>Find accounts pretending to be you</h1>
+    <p class="lede">Add your name and a photo. We check Instagram, Facebook, LinkedIn and X for profiles that use your face or a look-alike of your name, and tell you which ones to look at first.</p>
+
+    <ul class="checks">
+      <li>
+        <span class="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg></span>
+        <div><b>Searches by name and by photo</b><span>Your name on each platform, likely Instagram usernames, plus an optional reverse image search.</span></div>
+      </li>
+      <li>
+        <span class="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="9" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg></span>
+        <div><b>Compares every profile picture to your face</b><span>Using an ArcFace model, 99.3% accurate on the LFW benchmark.</span></div>
+      </li>
+      <li>
+        <span class="ico" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3l8 3v6c0 5-3.5 8.5-8 9.5C7.5 20.5 4 17 4 12V6z"/><path d="M9 12l2 2 4-4"/></svg></span>
+        <div><b>Scores each account from 0 to 100</b><span>With the reasons, and a link to report it to the platform.</span></div>
+      </li>
+    </ul>
+  </section>
+
+  <section class="panel" id="scan" aria-labelledby="scan-title">
+    <h2 id="scan-title">Start a scan</h2>
+    <p class="sub">Takes 30 seconds to 2 minutes.</p>
+    {% if error %}<div class="alert" role="alert">{{ error }}</div>{% endif %}
+
+    <form id="scan-form" method="POST" action="{{ url_for('scan') }}" enctype="multipart/form-data" novalidate>
+      <div class="field">
+        <label for="name">Your full name</label>
+        <input id="name" type="text" name="name" maxlength="80" autocomplete="name"
+               placeholder="e.g. Priya Sharma" value="{{ form.get('name', '') }}" required>
+      </div>
+
+      <div class="field">
+        <span class="field-label" id="photo-label">Photo of your face</span>
+        <label class="drop" id="drop">
+          <span class="face" id="face" aria-hidden="true">
+            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="9" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+          </span>
+          <span>
+            <b id="drop-title">Drop a photo here or click to choose</b>
+            <small id="drop-sub">Clear, front-facing. JPG, PNG or WEBP, up to 10 MB.</small>
+          </span>
+          <input id="image" type="file" name="image" accept=".jpg,.jpeg,.png,.webp,.bmp"
+                 aria-labelledby="photo-label" aria-describedby="drop-sub" required>
+        </label>
+        <p class="field-error" id="photo-error" hidden></p>
+      </div>
+
+      {% set picked = request.form.getlist("platforms") or platforms %}
+      <fieldset class="field platforms">
+        <legend class="field-label">Where to look</legend>
+        {% for p in platforms %}
+        <label class="pick"><input type="checkbox" name="platforms" value="{{ p }}" {% if p in picked %}checked{% endif %}><span>{{ p }}</span></label>
+        {% endfor %}
+      </fieldset>
+      <p class="field-error" id="platform-error" hidden></p>
+
+      <details class="more" {% if form.get('own_accounts') or form.get('lens') %}open{% endif %}>
+        <summary>More options</summary>
+        <div class="body">
+          <div class="field">
+            <label for="own">Your real accounts <span class="hint">· so they aren't flagged</span></label>
+            <textarea id="own" name="own_accounts" placeholder="One link per line, e.g.&#10;https://www.instagram.com/your.handle/">{{ form.get('own_accounts', '') }}</textarea>
+          </div>
+          <label class="toggle">
+            <span>
+              <b>Also search by photo</b>
+              <span class="hint">Finds accounts that reuse your exact photo under a different name. Your photo is sent to SerpAPI / Google Lens, which keeps uploads for up to 30 days.</span>
+            </span>
+            <span class="switch"><input type="checkbox" name="lens" value="1" {% if form.get('lens') %}checked{% endif %}><i></i></span>
+          </label>
+        </div>
+      </details>
+
+      <label class="consent">
+        <input type="checkbox" name="consent" value="1" required>
+        <span>This is a photo of me, or I have the person's permission to search for it.</span>
+      </label>
+      <p class="field-error" id="consent-error" hidden></p>
+
+      <button class="btn" type="submit" id="submit">Scan now</button>
+    </form>
+  </section>
+</div>
+
+<script>
+(() => {
+  const form = document.getElementById("scan-form"), input = document.getElementById("image");
+  const drop = document.getElementById("drop"), face = document.getElementById("face");
+  const title = document.getElementById("drop-title"), err = document.getElementById("photo-error");
+  const okTypes = ["image/jpeg", "image/png", "image/webp", "image/bmp"];
+
+  function show(file) {
+    err.hidden = true;
+    if (!file) return;
+    if (!okTypes.includes(file.type)) { fail("That file isn't a JPG, PNG, WEBP or BMP image."); return; }
+    if (file.size > 10 * 1024 * 1024) { fail("That photo is larger than 10 MB. Choose a smaller one."); return; }
+    face.style.backgroundImage = `url(${URL.createObjectURL(file)})`;
+    drop.classList.add("has-file");
+    title.textContent = file.name;
+  }
+  function fail(msg) {
+    input.value = ""; drop.classList.remove("has-file"); face.style.backgroundImage = "";
+    title.textContent = "Drop a photo here or click to choose";
+    err.textContent = msg; err.hidden = false;
+  }
+  input.addEventListener("change", () => show(input.files[0]));
+  ["dragenter", "dragover"].forEach(e => drop.addEventListener(e, ev => { ev.preventDefault(); drop.classList.add("drag"); }));
+  ["dragleave", "drop"].forEach(e => drop.addEventListener(e, () => drop.classList.remove("drag")));
+  drop.addEventListener("drop", ev => {
+    ev.preventDefault();
+    if (ev.dataTransfer.files.length) { input.files = ev.dataTransfer.files; show(input.files[0]); }
+  });
+
+  form.addEventListener("submit", ev => {
+    const name = document.getElementById("name"), consent = form.consent, cErr = document.getElementById("consent-error");
+    let ok = true;
+    if (!name.value.trim()) { name.focus(); ok = false; }
+    if (!input.files.length) { err.textContent = "Add a photo of your face."; err.hidden = false; ok = false; }
+    const pErr = document.getElementById("platform-error");
+    pErr.hidden = !!form.querySelector("input[name=platforms]:checked");
+    if (!pErr.hidden) { pErr.textContent = "Choose at least one platform to search."; ok = false; }
+    if (!consent.checked) { cErr.textContent = "Please confirm you're allowed to search for this photo."; cErr.hidden = false; ok = false; }
+    else cErr.hidden = true;
+    if (!ok) { ev.preventDefault(); return; }
+    const b = document.getElementById("submit"); b.disabled = true; b.textContent = "Starting scan…";
+  });
+})();
+</script>
+{% endblock %}

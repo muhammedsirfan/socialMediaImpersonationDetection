@@ -1,0 +1,4 @@
+# Tests, lint and the LFW benchmark plot.
+pytest>=8.0
+ruff>=0.6
+matplotlib>=3.8
